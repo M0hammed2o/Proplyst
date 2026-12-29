@@ -52,14 +52,14 @@ These integrations form part of the platform's ongoing development roadmap.
 
 ## Commercial Deployment
 
-| Metric | Details |
-|---|---|
-| Production status | Operational |
-| Client organisations | Approximately 8–9 |
-| Paying organisations | Approximately 7–8 |
-| Active trial organisations | 1 |
-| Commercial launch | September 2026 |
-| Software model | Multi-tenant SaaS |
+| Metric                     | Details           |
+| -------------------------- | ----------------- |
+| Production status          | Operational       |
+| Client organisations       | Approximately 8–9 |
+| Paying organisations       | Approximately 7–8 |
+| Active trial organisations | 1                 |
+| Commercial launch          | September 2026    |
+| Software model             | Multi-tenant SaaS |
 
 ## Engineering Responsibilities
 
