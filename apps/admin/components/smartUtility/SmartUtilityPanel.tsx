@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Panel } from '@/components/ui/Panel';
-import { MiniLineChart } from '@/components/ui/MiniLineChart';
 import { southAfricanDateOf } from '@/lib/southAfricanTime';
 import { BillingSection } from './BillingSection';
 import { HybridSection } from './HybridSection';
@@ -12,6 +11,7 @@ import { MetersSection } from './MetersSection';
 import { MunicipalSection } from './MunicipalSection';
 import { StatementsSection } from './StatementsSection';
 import { SubmissionsSection } from './SubmissionsSection';
+import { UsageChart } from './UsageChart';
 import {
   api,
   Badge,
@@ -108,7 +108,9 @@ export function SmartUtilityPanel({
               unhealthy.length
                 ? `${unhealthy.length} need attention`
                 : connected.length
-                  ? 'All reporting'
+                  ? connected.every((m) => m.connectivity === 'simulator')
+                    ? 'Simulated (demo) readings'
+                    : 'All reporting'
                   : 'Manual readings only'
             }
           />
@@ -149,7 +151,7 @@ export function SmartUtilityPanel({
               key={g}
               role="tab"
               aria-selected={granularity === g}
-              className={`rounded-full border px-3 py-1 ${granularity === g ? 'border-foreground text-foreground' : 'border-light-border text-muted-foreground dark:border-dark-border'}`}
+              className={`rounded-full border px-3 py-1 ${granularity === g ? 'border-primary bg-primary-soft font-medium text-foreground' : 'border-light-border text-muted-foreground dark:border-dark-border'}`}
               onClick={() => setGranularity(g)}
             >
               {g === 'daily'
@@ -176,10 +178,8 @@ export function SmartUtilityPanel({
                       value: d.consumption,
                       partial: false,
                     }));
-              const pts = series
-                .filter((d) => d.value !== null)
-                .map((d) => ({ label: d.label, value: d.value as number }));
-              const gaps = series.length - pts.length;
+              const known = series.filter((d) => d.value !== null).length;
+              const gaps = series.length - known;
               return (
                 <div key={t.utilityType}>
                   <div className="mb-1 text-xs text-muted-foreground">
@@ -189,8 +189,8 @@ export function SmartUtilityPanel({
                       : ''}
                     {series.some((d) => d.partial) ? ' · some months are partial' : ''}
                   </div>
-                  {pts.length >= 2 ? (
-                    <MiniLineChart points={pts} />
+                  {known >= 2 ? (
+                    <UsageChart utility={t.utilityType} unit={t.displayUnit} points={series} />
                   ) : (
                     <p className="text-xs text-muted-foreground">
                       Not enough readings yet
@@ -209,6 +209,8 @@ export function SmartUtilityPanel({
           missing or a meter was reset or replaced; costs are estimates from the tariff you entered.
         </p>
       </Panel>
+
+      <MetersSection data={data} canManage={canManage} onChanged={() => void load()} />
 
       <Panel
         title="Alerts"
@@ -346,7 +348,7 @@ export function SmartUtilityPanel({
       {data.unitComparison.length > 0 ? (
         <Panel
           title="Units compared"
-          description="This billing period, from each unit's own meters"
+          description="This billing period so far, from each unit's own meters"
         >
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -401,7 +403,6 @@ export function SmartUtilityPanel({
 
       {canManage ? <AlertSettings data={data} onSaved={() => void load()} /> : null}
 
-      <MetersSection data={data} canManage={canManage} onChanged={() => void load()} />
       <IntegrationsSection data={data} canManage={canManage} onChanged={() => void load()} />
       <SubmissionsSection data={data} canManage={canManage} onChanged={() => void load()} />
       <BillingSection data={data} canManage={canManage} />

@@ -51,6 +51,13 @@ function ChartTooltip({
 // expenses=chart-4 dashed line, no fill). Data always comes from the dashboard page's own live
 // query, never fabricated here. A genuine empty state (all zero) renders as a flat baseline
 // rather than being hidden -- an honest "nothing recorded yet" signal, not a fabricated value.
+/** Short axis labels that carry their own unit (R80k), so they read correctly on every page using this chart. */
+export function axisRand(v: number): string {
+  return Math.abs(v) >= 1000
+    ? `R${(v / 1000).toLocaleString('en-ZA', { maximumFractionDigits: 1 })}k`
+    : `R${v}`;
+}
+
 export function MoneyFlowChart({ data }: { data: MoneyFlowPoint[] }) {
   const hasActivity = data.some((d) => d.billed > 0 || d.collected > 0 || d.expenses > 0);
 
@@ -70,7 +77,7 @@ export function MoneyFlowChart({ data }: { data: MoneyFlowPoint[] }) {
   return (
     <div className="h-[288px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 4, right: 12, left: -14, bottom: 0 }}>
+        <AreaChart data={data} margin={{ top: 4, right: 12, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="gBilled" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.32} />
@@ -92,6 +99,7 @@ export function MoneyFlowChart({ data }: { data: MoneyFlowPoint[] }) {
             tickLine={false}
             axisLine={false}
             tick={{ fontSize: 11, fill: 'var(--chart-muted)' }}
+            tickFormatter={axisRand}
             width={48}
           />
           <Tooltip content={<ChartTooltip />} cursor={{ stroke: 'var(--chart-grid)' }} />

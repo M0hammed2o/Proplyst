@@ -64,7 +64,10 @@ export function HybridSection({
   canManage: boolean;
   onChanged: () => void;
 }) {
-  const [range, setRange] = useState(preset('30'));
+  const [range, setRange] = useState(() =>
+    // Last month is complete and matches the monthly charges; a property without a full month yet starts on 30 days.
+    preset(data.totals.some((t) => t.monthly.length > 0) ? 'last_month' : '30'),
+  );
   const [dash, setDash] = useState<HybridDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -94,6 +97,12 @@ export function HybridSection({
     !!dash &&
     (dash.sources.some((x) => x.utilityType === u) ||
       !!dash.series.find((x) => x.utilityType === u)?.kinds.length);
+
+  // A supply the property does not have is left out, rather than shown as "missing".
+  const relevant = (basis: string, sourceType: string, kinds: string[] = []) =>
+    basis !== 'missing' ||
+    !!dash?.sources.some((x) => x.sourceType === sourceType) ||
+    data.meters.some((m) => m.active && kinds.includes(m.measurementKind ?? ''));
 
   return (
     <Panel
@@ -175,37 +184,57 @@ export function HybridSection({
                   unit="kWh"
                   basis={dash.electricity.gridImport.basis}
                 />
-                <Figure
-                  label="Solar generated"
-                  value={dash.electricity.generation.value}
-                  unit="kWh"
-                  basis={dash.electricity.generation.basis}
-                />
-                <Figure
-                  label="Solar used on site"
-                  value={dash.electricity.solarSelfConsumption.value}
-                  unit="kWh"
-                  basis={dash.electricity.solarSelfConsumption.basis}
-                />
-                <Figure
-                  label="Battery out / in"
-                  value={dash.electricity.batteryDischarge.value}
-                  unit="kWh"
-                  basis={dash.electricity.batteryDischarge.basis}
-                  hint={`charged ${fmtNumber(dash.electricity.batteryCharge.value)} kWh`}
-                />
-                <Figure
-                  label="Generator"
-                  value={dash.electricity.generatorOutput.value}
-                  unit="kWh"
-                  basis={dash.electricity.generatorOutput.basis}
-                />
-                <Figure
-                  label="Exported"
-                  value={dash.electricity.gridExport.value}
-                  unit="kWh"
-                  basis={dash.electricity.gridExport.basis}
-                />
+                {relevant(dash.electricity.generation.basis, 'solar_pv', ['generation']) ? (
+                  <Figure
+                    label="Solar generated"
+                    value={dash.electricity.generation.value}
+                    unit="kWh"
+                    basis={dash.electricity.generation.basis}
+                  />
+                ) : null}
+                {relevant(dash.electricity.solarSelfConsumption.basis, 'solar_pv', [
+                  'generation',
+                ]) ? (
+                  <Figure
+                    label="Solar used on site"
+                    value={dash.electricity.solarSelfConsumption.value}
+                    unit="kWh"
+                    basis={dash.electricity.solarSelfConsumption.basis}
+                  />
+                ) : null}
+                {relevant(dash.electricity.batteryDischarge.basis, 'battery', [
+                  'battery_charge',
+                  'battery_discharge',
+                ]) ? (
+                  <Figure
+                    label="Battery out / in"
+                    value={dash.electricity.batteryDischarge.value}
+                    unit="kWh"
+                    basis={dash.electricity.batteryDischarge.basis}
+                    hint={`charged ${fmtNumber(dash.electricity.batteryCharge.value)} kWh`}
+                  />
+                ) : null}
+                {relevant(dash.electricity.generatorOutput.basis, 'generator', [
+                  'generator_output',
+                ]) ? (
+                  <Figure
+                    label="Generator"
+                    value={dash.electricity.generatorOutput.value}
+                    unit="kWh"
+                    basis={dash.electricity.generatorOutput.basis}
+                  />
+                ) : null}
+                {relevant(dash.electricity.gridExport.basis, 'solar_pv', [
+                  'grid_export',
+                  'generation',
+                ]) ? (
+                  <Figure
+                    label="Exported"
+                    value={dash.electricity.gridExport.value}
+                    unit="kWh"
+                    basis={dash.electricity.gridExport.basis}
+                  />
+                ) : null}
                 <Figure
                   label="Site supply"
                   value={dash.electricity.siteSupply.value}
@@ -229,12 +258,14 @@ export function HybridSection({
                       : undefined
                   }
                 />
-                <Figure
-                  label="Borehole pump"
-                  value={dash.electricity.pumpEnergy.value}
-                  unit="kWh"
-                  basis={dash.electricity.pumpEnergy.basis}
-                />
+                {relevant(dash.electricity.pumpEnergy.basis, 'borehole', ['pump_energy']) ? (
+                  <Figure
+                    label="Borehole pump"
+                    value={dash.electricity.pumpEnergy.value}
+                    unit="kWh"
+                    basis={dash.electricity.pumpEnergy.basis}
+                  />
+                ) : null}
               </div>
               {dash.electricity.siteSupply.value ? (
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -271,13 +302,18 @@ export function HybridSection({
                   unit="kL"
                   basis={dash.water.totalSupply.basis}
                 />
-                <Figure
-                  label="Stored in tanks"
-                  value={dash.water.storageChange.value}
-                  unit="kL"
-                  basis={dash.water.storageChange.basis}
-                  hint="positive = tanks filled"
-                />
+                {relevant(
+                  dash.sources.some((x) => x.sourceType === 'storage_tank') ? 'derived' : 'missing',
+                  'storage_tank',
+                ) ? (
+                  <Figure
+                    label="Stored in tanks"
+                    value={dash.water.storageChange.value}
+                    unit="kL"
+                    basis={dash.water.storageChange.basis}
+                    hint="positive = tanks filled"
+                  />
+                ) : null}
                 <Figure
                   label="Used on site"
                   value={dash.water.siteUse.value}
@@ -464,7 +500,11 @@ export function HybridSection({
                     <p className="mt-1 text-xs text-muted-foreground">
                       {s.level
                         ? `Latest ${s.level.metric.replace(/_/g, ' ')}: ${fmtNumber(s.level.value)}${s.level.pct !== null && !s.level.metric.endsWith('_pct') ? ` (${s.level.pct}%)` : ''} · ${fmtDateTime(s.level.readAt)}`
-                        : 'No level reading in the last 7 days.'}
+                        : s.sourceType === 'storage_tank' || s.sourceType === 'battery'
+                          ? 'No level reading in the last 7 days.'
+                          : s.metered
+                            ? 'Measured by its own meter.'
+                            : 'No meter: use from the readings and deliveries you log.'}
                       {s.runHours ? ` · ${fmtNumber(s.runHours)} h run` : ''}
                       {s.fuelLitres ? ` · ${fmtNumber(s.fuelLitres)} L fuel` : ''}
                     </p>

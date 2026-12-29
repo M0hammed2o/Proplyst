@@ -230,6 +230,21 @@ export interface DeviceModel {
   note: string;
 }
 
+/** Axioma Metering Qalcosonic W1 ultrasonic water meter, in any size (DN15, DN20). */
+export function isAxiomaW1(m: { manufacturer: string | null; model: string | null }): boolean {
+  return m.manufacturer === 'Axioma' && /\bW1\b/.test(m.model ?? '');
+}
+
+/** Published W1 features (manufacturer datasheet 2022-03, DN15/DN20). Shown to customers: keep to the datasheet. */
+export const AXIOMA_W1_FEATURES: readonly { label: string; value: string }[] = [
+  { label: 'Measurement', value: 'Ultrasonic, no moving parts' },
+  { label: 'Low flow', value: 'Starts from 1 L/h' },
+  { label: 'Radio', value: 'LoRaWAN or wM-Bus, plus NFC' },
+  { label: 'Protection', value: 'IP68' },
+  { label: 'Battery', value: 'Up to 16 years' },
+  { label: 'On-meter alarms', value: 'Leakage, burst, backflow, empty pipe' },
+];
+
 export const DEVICE_MODELS: DeviceModel[] = [
   {
     manufacturer: 'Milesight',
@@ -335,6 +350,18 @@ export const DEVICE_MODELS: DeviceModel[] = [
     channels: [{ value: '', label: '—' }],
     billingGrade: false,
     note: 'Use for municipal meters read by hand with a photo.',
+  },
+  {
+    manufacturer: 'Axioma',
+    model: 'Qalcosonic W1 (ultrasonic)',
+    utilityType: 'water',
+    connectivity: 'lorawan',
+    provider: null,
+    defaultMultiplier: 1,
+    multiplierNote: 'Litres per unit sent by the network server (1 if the codec outputs litres).',
+    channels: [{ value: '', label: 'Total volume' }],
+    billingGrade: true,
+    note: 'Ultrasonic meter with built-in LoRaWAN radio. Not yet tested by Proplyst on a physical device; SA type approval for tenant rebilling is unverified.',
   },
 ];
 

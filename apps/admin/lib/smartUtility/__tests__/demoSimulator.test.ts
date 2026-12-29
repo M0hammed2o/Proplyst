@@ -151,6 +151,7 @@ describe('runDemoMeterSimulation', () => {
     expect(SIMULATED_DEMO_ORG_IDS).toEqual([
       '2b0262c0-6627-4565-b1a0-b7e2a6d0aad4',
       '81278871-0b9e-4409-b898-9174a9c13203',
+      '5d3a1c70-2b8e-4f16-9c47-8e0f6a2d1b94',
     ]);
   });
 

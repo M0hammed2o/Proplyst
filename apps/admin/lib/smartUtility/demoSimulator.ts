@@ -22,7 +22,12 @@ export const SIMULATED_DEMO_ORG_IDS: readonly string[] = [
   '2b0262c0-6627-4565-b1a0-b7e2a6d0aad4',
   // Second copy of the same fictional demo for another client login, approved by the owner 2026-11-10.
   '81278871-0b9e-4409-b898-9174a9c13203',
+  // Sales demo (Axioma W1 water meters), requested by the owner 2026-12-29.
+  '5d3a1c70-2b8e-4f16-9c47-8e0f6a2d1b94',
 ];
+
+/** Meters simulated at the same time: a demo portfolio can hold 100+ and each needs several queries. */
+const METER_CONCURRENCY = 6;
 
 export const SIMULATED_READING_NOTE =
   'Simulated demonstration reading -- not from a physical meter.';
@@ -169,7 +174,7 @@ export async function runDemoMeterSimulation(
         .range(f, t),
     );
 
-    for (const meter of meters) {
+    const simulateMeter = async (meter: SimMeter) => {
       // Enough history for the week-ago pattern plus a full backfill window.
       const since = new Date(now.getTime() - (MAX_BACKFILL_DAYS + 8) * DAY).toISOString();
       const history = await fetchAll<{ read_at: string; value: number | string }>((f, t) =>
@@ -199,7 +204,7 @@ export async function runDemoMeterSimulation(
         ) {
           await updateLastReading(serviceClient, orgId, meter.id, last.read_at, Number(last.value));
         }
-        continue;
+        return;
       }
       result.meters += 1;
 
@@ -234,6 +239,9 @@ export async function runDemoMeterSimulation(
         latest.readAt.toISOString(),
         latest.value,
       );
+    };
+    for (let i = 0; i < meters.length; i += METER_CONCURRENCY) {
+      await Promise.all(meters.slice(i, i + METER_CONCURRENCY).map(simulateMeter));
     }
   }
   return result;

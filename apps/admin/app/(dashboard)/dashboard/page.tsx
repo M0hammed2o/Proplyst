@@ -858,7 +858,7 @@ export default async function DashboardPage({ searchParams }: SearchParams) {
                   <tr>
                     <th className="px-5 py-2.5 font-medium">Tenant</th>
                     <th className="hidden px-5 py-2.5 font-medium sm:table-cell">Property</th>
-                    <th className="hidden px-5 py-2.5 font-medium sm:table-cell">Method</th>
+                    <th className="hidden px-5 py-2.5 font-medium sm:table-cell">Date</th>
                     <th className="px-5 py-2.5 text-right font-medium">Amount</th>
                     <th className="px-5 py-2.5 text-right font-medium">Status</th>
                   </tr>
@@ -870,11 +870,9 @@ export default async function DashboardPage({ searchParams }: SearchParams) {
                       <td className="hidden px-5 py-3 text-muted-foreground sm:table-cell">
                         {p.propertyName}
                       </td>
-                      {/* bank_transactions has no payment-method column -- no real feed distinguishes
-                          EFT/card/debit order today, so this is honestly "not tracked", never a
-                          guessed value. */}
+                      {/* No payment-method column: bank_transactions does not record one, so the date is shown. */}
                       <td className="hidden px-5 py-3 text-muted-foreground sm:table-cell">
-                        Not tracked
+                        {p.date}
                       </td>
                       <td className="tabular px-5 py-3 text-right font-semibold text-foreground">
                         {currency(p.amount)}
@@ -1570,6 +1568,7 @@ async function loadRecentPayments(
 }
 
 const ACTION_LABELS: Record<string, string> = {
+  'payment.recorded': 'Payment recorded',
   email_sent: 'Notification email sent',
   whatsapp_sent: 'WhatsApp notification sent',
   'rent_schedules.generate': 'Rent schedules generated',
@@ -1586,5 +1585,13 @@ const ACTION_LABELS: Record<string, string> = {
 function describeAuditAction(action: string, entityType: string): string {
   const label = ACTION_LABELS[action];
   if (label) return label;
+  // Row triggers write "<table>.insert|update|delete": say it in plain words.
+  const verb = { insert: 'added', update: 'updated', delete: 'removed' }[
+    action.split('.').at(-1) ?? ''
+  ];
+  if (verb && action.startsWith(`${entityType}.`)) {
+    const noun = entityType.replace(/_/g, ' ').replace(/ies$/, 'y').replace(/s$/, '');
+    return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${verb}`;
+  }
   return `${action.replace(/[._]/g, ' ')} — ${entityType.replace(/_/g, ' ')}`;
 }

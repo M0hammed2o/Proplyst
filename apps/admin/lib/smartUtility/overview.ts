@@ -170,6 +170,15 @@ export async function loadSmartUtilityOverview(
       config: { registerDigits: c.register_digits },
     }));
     const periodToDate = consumptionForChain(chain, current.start, now);
+    // The running period always ends at the latest reading. If everything up to that reading is complete, the figure
+    // is simply "so far"; a gap at the start, a reset or a replaced meter still counts as partial.
+    const lastPoint = (points.get(m.id) ?? []).at(-1);
+    const soFar =
+      periodToDate.quality === 'partial' &&
+      m.health_status === 'online' &&
+      lastPoint !== undefined &&
+      new Date(lastPoint.readAt) > current.start &&
+      consumptionForChain(chain, current.start, new Date(lastPoint.readAt)).quality === 'complete';
     const daily = bucketConsumption(
       points.get(m.id) ?? [],
       seriesStart,
@@ -237,7 +246,7 @@ export async function loadSmartUtilityOverview(
       measurementKind: m.measurement_kind ?? 'consumption',
       supplySourceId: m.supply_source_id,
       displayUnit: m.utility_type === 'water' ? 'kL' : 'kWh',
-      periodToDate: { consumption, quality: periodToDate.quality },
+      periodToDate: { consumption, quality: periodToDate.quality, soFar },
       estimatedCostToDate:
         consumption !== null && tariff !== null
           ? Math.round(consumption * tariff * 100) / 100
@@ -304,7 +313,7 @@ export async function loadSmartUtilityOverview(
                   known.reduce((a, m) => a + (m.periodToDate.consumption ?? 0), 0) * 1000,
                 ) / 1000
               : null,
-            partial: ms.some((m) => m.periodToDate.quality !== 'complete'),
+            partial: ms.some((m) => m.periodToDate.quality !== 'complete' && !m.periodToDate.soFar),
             estimatedCost: known.some((m) => m.estimatedCostToDate !== null)
               ? Math.round(known.reduce((a, m) => a + (m.estimatedCostToDate ?? 0), 0) * 100) / 100
               : null,

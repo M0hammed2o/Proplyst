@@ -4,11 +4,14 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Panel } from '@/components/ui/Panel';
 import { AddMeterWizard } from './AddMeterWizard';
+import { MeterCard } from './MeterCard';
 import { ReadingHistory } from './ReadingHistory';
 import {
+  AXIOMA_W1_FEATURES,
   DEVICE_MODELS,
   INTERVALS_BY_CONNECTIVITY,
   intervalLabel,
+  isAxiomaW1,
 } from '@/lib/smartUtility/catalog';
 import {
   api,
@@ -46,12 +49,27 @@ export function MetersSection({
   const [readingFor, setReadingFor] = useState<MeterSummary | null>(null);
   const [historyFor, setHistoryFor] = useState<MeterSummary | null>(null);
 
+  const [view, setView] = useState<'cards' | 'table'>('cards');
+  const [utility, setUtility] = useState<'all' | 'water' | 'electricity'>('all');
+
   const active = data.meters.filter((m) => m.active);
-  const ordered = [
-    ...active.filter((m) => m.meterRole === 'main'),
-    ...active.filter((m) => m.meterRole === 'check'),
-    ...active.filter((m) => m.meterRole === 'submeter'),
-  ];
+  const both =
+    active.some((m) => m.utilityType === 'water') &&
+    active.some((m) => m.utilityType === 'electricity');
+  // Water, then electricity; in each, the main meters first and the units in order.
+  const roleRank = { main: 0, check: 1, submeter: 2 } as Record<string, number>;
+  const unitName = (m: MeterSummary) =>
+    data.units.find((u) => u.id === m.unitId)?.unit_label ?? m.meterNumber ?? '';
+  const ordered = [...active]
+    .sort(
+      (a, b) =>
+        b.utilityType.localeCompare(a.utilityType) ||
+        (roleRank[a.meterRole] ?? 3) - (roleRank[b.meterRole] ?? 3) ||
+        unitName(a).localeCompare(unitName(b), 'en', { numeric: true }),
+    )
+    .filter((m) => !both || utility === 'all' || m.utilityType === utility);
+  const w1Count = ordered.filter(isAxiomaW1).length;
+  const w1Simulated = ordered.filter((m) => isAxiomaW1(m) && m.connectivity === 'simulator').length;
   const retired = data.meters.filter((m) => !m.active);
 
   async function decommission(m: MeterSummary) {
@@ -61,8 +79,16 @@ export function MetersSection({
     onChanged();
   }
 
+  // Forms open above the list, which can be long: bring them into view.
+  function openForm(open: () => void) {
+    open();
+    document.getElementById('utility-meters')?.scrollIntoView({ block: 'start' });
+  }
+
   return (
     <Panel
+      id="utility-meters"
+      className="scroll-mt-20"
       title="Meters"
       description="Main meters, building check meters and unit meters"
       actions={
@@ -114,11 +140,79 @@ export function MetersSection({
         />
       ) : null}
 
+      {active.length > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {both ? (
+            <Choice
+              label="Show meters"
+              value={utility}
+              onChange={setUtility}
+              options={[
+                ['all', `All (${active.length})`],
+                ['water', `Water (${active.filter((m) => m.utilityType === 'water').length})`],
+                [
+                  'electricity',
+                  `Electricity (${active.filter((m) => m.utilityType === 'electricity').length})`,
+                ],
+              ]}
+            />
+          ) : (
+            <span />
+          )}
+          <Choice
+            label="Meter layout"
+            value={view}
+            onChange={setView}
+            options={[
+              ['cards', 'Cards'],
+              ['table', 'Table'],
+            ]}
+          />
+        </div>
+      ) : null}
+      {w1Count > 0 ? (
+        <div className="mb-4 rounded-card border border-border bg-surface p-4">
+          <p className="text-sm font-semibold text-foreground">
+            {w1Count} Axioma Qalcosonic W1 water meter{w1Count === 1 ? '' : 's'}
+          </p>
+          {w1Simulated > 0 ? (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Simulated (demo) readings on {w1Simulated === w1Count ? 'all' : w1Simulated} of these
+              meters: no physical meter is connected.
+            </p>
+          ) : null}
+          <dl className="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
+            {AXIOMA_W1_FEATURES.map((f) => (
+              <div key={f.label}>
+                <dt className="text-[11px] text-muted-foreground">{f.label}</dt>
+                <dd className="font-medium text-foreground">{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+
       {ordered.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No meters yet. Add the municipal (main) meter first, then any unit meters. Meters without
           smart hardware can still be read by hand.
         </p>
+      ) : view === 'cards' ? (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {ordered.map((m) => (
+            <MeterCard
+              key={m.id}
+              meter={m}
+              units={data.units}
+              alerts={data.alerts}
+              canManage={canManage}
+              onHistory={() => openForm(() => setHistoryFor(m))}
+              onReading={() => openForm(() => setReadingFor(m))}
+              onReplace={() => openForm(() => setReplacing(m))}
+              onRetire={() => void decommission(m)}
+            />
+          ))}
+        </ul>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -142,6 +236,7 @@ export function MetersSection({
                     <div className="font-medium text-foreground">{meterLabel(m, data.units)}</div>
                     <div className="text-xs text-muted-foreground">
                       {[m.manufacturer, m.model].filter(Boolean).join(' ') || 'Manual'}
+                      {m.connectivity === 'simulator' ? ' · Simulated (demo)' : ''}
                       {m.ownership === 'municipal' ? ' · Municipal meter' : ''}
                       {m.location ? ` · ${m.location}` : ''}
                     </div>
@@ -156,7 +251,9 @@ export function MetersSection({
                   <td className="py-2 pr-3">
                     {fmtNumber(m.periodToDate.consumption, 3)} {m.displayUnit}
                     {m.periodToDate.quality === 'partial' ? (
-                      <span className="ml-1 text-xs text-muted-foreground">(partial)</span>
+                      <span className="ml-1 text-xs text-muted-foreground">
+                        {m.periodToDate.soFar ? '(so far)' : '(partial)'}
+                      </span>
                     ) : null}
                     {m.estimatedCostToDate !== null ? (
                       <div className="text-xs text-muted-foreground">
@@ -216,6 +313,38 @@ export function MetersSection({
         </p>
       ) : null}
     </Panel>
+  );
+}
+
+function Choice<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: [T, string][];
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex rounded-md border border-border p-0.5 text-xs"
+    >
+      {options.map(([v, text]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={`rounded px-3 py-1.5 font-medium ${value === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   );
 }
 

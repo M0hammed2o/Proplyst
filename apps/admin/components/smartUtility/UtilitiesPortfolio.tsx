@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Panel } from '@/components/ui/Panel';
-import { MiniBarChart } from '@/components/ui/MiniBarChart';
 import type { UtilityPortfolio } from '@/lib/smartUtility/portfolio';
 import {
   api,
@@ -15,6 +14,31 @@ import {
   SOURCE_LABEL,
   Stat,
 } from './shared';
+import { UsageChart } from './UsageChart';
+
+function FleetStat({
+  label,
+  fleet,
+}: {
+  label: string;
+  fleet: NonNullable<UtilityPortfolio['totals']>['water'];
+}) {
+  return (
+    <Stat
+      label={label}
+      value={fleet.connected ? `${fleet.online} of ${fleet.connected} online` : String(fleet.total)}
+      hint={
+        [
+          fleet.axiomaW1 ? `${fleet.axiomaW1} Axioma Qalcosonic W1` : null,
+          fleet.simulated ? `${fleet.simulated} simulated (demo)` : null,
+          fleet.connected ? null : 'Read by hand',
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined
+      }
+    />
+  );
+}
 
 export function UtilitiesPortfolio() {
   const [data, setData] = useState<UtilityPortfolio | null>(null);
@@ -51,7 +75,9 @@ export function UtilitiesPortfolio() {
   const t = data.totals;
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <FleetStat label="Water meters" fleet={t.water} />
+        <FleetStat label="Electricity meters" fleet={t.electricity} />
         <Stat label="Properties with utilities" value={String(t.properties)} />
         <Stat
           label="Open alerts"
@@ -68,7 +94,6 @@ export function UtilitiesPortfolio() {
           value={String(t.unpaidInvoices)}
           hint={fmtRand(t.unpaidOutstanding)}
         />
-        <Stat label="History" value={`${months} months`} hint="from monthly meter snapshots" />
       </div>
 
       <Panel
@@ -96,18 +121,30 @@ export function UtilitiesPortfolio() {
           <div className="grid gap-4 lg:grid-cols-2">
             <div>
               <div className="mb-1 text-xs text-muted-foreground">
-                Water (kL){data.monthly.some((m) => m.partial) ? ' · some months partial' : ''}
+                Water (kL){data.monthly.some((m) => m.waterPartial) ? ' · some months partial' : ''}
               </div>
-              <MiniBarChart
-                bars={data.monthly.map((m) => ({ label: m.month.slice(2), value: m.waterKl }))}
+              <UsageChart
+                utility="water"
+                unit="kL"
+                points={data.monthly.map((m) => ({
+                  label: m.month,
+                  value: m.waterKl,
+                  partial: m.waterPartial,
+                }))}
               />
             </div>
             <div>
-              <div className="mb-1 text-xs text-muted-foreground">Electricity (kWh)</div>
-              <MiniBarChart
-                bars={data.monthly.map((m) => ({
-                  label: m.month.slice(2),
+              <div className="mb-1 text-xs text-muted-foreground">
+                Electricity (kWh)
+                {data.monthly.some((m) => m.electricityPartial) ? ' · some months partial' : ''}
+              </div>
+              <UsageChart
+                utility="electricity"
+                unit="kWh"
+                points={data.monthly.map((m) => ({
+                  label: m.month,
                   value: m.electricityKwh,
+                  partial: m.electricityPartial,
                 }))}
               />
             </div>
@@ -142,7 +179,8 @@ export function UtilitiesPortfolio() {
                       {p.name}
                     </Link>
                     <div className="text-xs text-muted-foreground">
-                      {p.city ?? ''} · {p.meters} meter{p.meters === 1 ? '' : 's'}
+                      {p.city ? `${p.city} · ` : ''}
+                      {p.waterMeters} water, {p.electricityMeters} electricity
                     </div>
                   </td>
                   <td className="py-2 pr-3 text-xs">

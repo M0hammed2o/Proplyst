@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isAxiomaW1 } from './catalog';
 import { fetchAll, fetchAllIn } from './data';
 import { southAfricanDateOf } from '../southAfricanTime';
 
@@ -33,10 +34,16 @@ export async function loadUtilityPortfolio(client: SupabaseClient, opts: { month
     meter_role: string;
     measurement_kind: string | null;
     active: boolean;
+    connectivity: string;
+    health_status: string;
+    manufacturer: string | null;
+    model: string | null;
   }>((f, t) =>
     client
       .from('utility_meters')
-      .select('id, property_id, utility_type, meter_role, measurement_kind, active')
+      .select(
+        'id, property_id, utility_type, meter_role, measurement_kind, active, connectivity, health_status, manufacturer, model',
+      )
       .order('id')
       .range(f, t),
   );
@@ -158,7 +165,10 @@ export async function loadUtilityPortfolio(client: SupabaseClient, opts: { month
   const meterType = new Map(
     (meterRows ?? []).map((m) => [m.id, m.utility_type as 'water' | 'electricity']),
   );
-  const monthlyMap = new Map<string, { water: number; electricity: number; partial: boolean }>();
+  const monthlyMap = new Map<
+    string,
+    { water: number; electricity: number; waterPartial: boolean; electricityPartial: boolean }
+  >();
   const latestByProp = new Map<
     string,
     { period: string; water: number | null; electricity: number | null }
@@ -174,9 +184,14 @@ export async function loadUtilityPortfolio(client: SupabaseClient, opts: { month
           : Number(s.consumption);
     // period_start is SAST midnight stored in UTC (1 Oct 00:00 SAST = 30 Sep 22:00Z): label by the SAST month.
     const key = southAfricanDateOf(String(s.period_start)).slice(0, 7);
-    const cur = monthlyMap.get(key) ?? { water: 0, electricity: 0, partial: false };
+    const cur = monthlyMap.get(key) ?? {
+      water: 0,
+      electricity: 0,
+      waterPartial: false,
+      electricityPartial: false,
+    };
     cur[t] += display;
-    cur.partial = cur.partial || s.quality !== 'complete' || s.consumption === null;
+    if (s.quality !== 'complete' || s.consumption === null) cur[`${t}Partial`] = true;
     monthlyMap.set(key, cur);
     const latest = latestByProp.get(s.property_id);
     if (!latest || String(s.period_start) > latest.period) {
@@ -220,6 +235,8 @@ export async function loadUtilityPortfolio(client: SupabaseClient, opts: { month
         name: p.nickname || p.address_line1 || 'Property',
         city: p.city,
         meters: ms.filter((m) => m.active).length,
+        waterMeters: ms.filter((m) => m.active && m.utility_type === 'water').length,
+        electricityMeters: ms.filter((m) => m.active && m.utility_type === 'electricity').length,
         sources: (sourceRows ?? [])
           .filter((s) => s.property_id === p.id && s.active)
           .map((s) => s.source_type),
@@ -252,9 +269,24 @@ export async function loadUtilityPortfolio(client: SupabaseClient, opts: { month
         a.name.localeCompare(b.name),
     );
 
+  // Manual meters have no connection to be on- or offline, so they are not counted as connected.
+  const fleet = (type: 'water' | 'electricity') => {
+    const own = meterRows.filter((m) => m.active && m.utility_type === type);
+    const connected = own.filter((m) => m.connectivity !== 'manual');
+    return {
+      total: own.length,
+      connected: connected.length,
+      online: connected.filter((m) => m.health_status === 'online').length,
+      axiomaW1: own.filter(isAxiomaW1).length,
+      simulated: own.filter((m) => m.connectivity === 'simulator').length,
+    };
+  };
+
   return {
     properties: rows,
     totals: {
+      water: fleet('water'),
+      electricity: fleet('electricity'),
       properties: rows.length,
       openAlerts: rows.reduce((a, r) => a + r.alerts.open, 0),
       criticalAlerts: rows.reduce((a, r) => a + r.alerts.critical, 0),
@@ -270,7 +302,8 @@ export async function loadUtilityPortfolio(client: SupabaseClient, opts: { month
         month,
         waterKl: Math.round(v.water * 1000) / 1000,
         electricityKwh: Math.round(v.electricity * 1000) / 1000,
-        partial: v.partial,
+        waterPartial: v.waterPartial,
+        electricityPartial: v.electricityPartial,
       })),
   };
 }
